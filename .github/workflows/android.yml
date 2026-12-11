@@ -74,6 +74,21 @@ jobs:
       - name: Build SDL3 shared library for SDLActivity
         run: bash tools/enable_sdl3_shared.sh "$RUNNER_TEMP/vcpkg/ports/sdl3/portfile.cmake"
 
+      - name: Select Boost.Process v1 compatibility API for Android
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("port/native/android_render.cpp")
+          source = path.read_text(encoding="utf-8")
+          source = source.replace("#include <boost/process.hpp>", "#include <boost/process/v1.hpp>")
+          source = source.replace("namespace bp = boost::process;", "namespace bp = boost::process::v1;")
+          if "#include <boost/process/v1.hpp>" not in source or "namespace bp = boost::process::v1;" not in source:
+              raise SystemExit("Boost.Process v1 compatibility patch failed")
+          path.write_text(source, encoding="utf-8")
+          print("Using Boost.Process v1 APIs (child, ipstream, std_out/std_err)")
+          PY
+
       - name: Prepare upstream Blur source for Android
         run: python3 tools/prepare_upstream.py
 
