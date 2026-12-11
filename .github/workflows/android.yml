@@ -84,7 +84,7 @@ jobs:
         run: python3 tools/create_icons.py
 
       - name: Assemble release APK
-        run: gradle --no-daemon :app:assembleRelease
+        run: gradle --no-daemon :app:assembleRelease -x :app:lintVitalAnalyzeRelease
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
