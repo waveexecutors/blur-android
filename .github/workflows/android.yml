@@ -4,75 +4,73 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: true
-      - name: Expand source archive
-        id: expand
+
+      - name: Reassemble and expand complete source
         shell: bash
         run: |
-          if [[ -f Blur-Android-source.tar.gz ]]; then
-            tar -xzf Blur-Android-source.tar.gz --strip-components=1
-            rm Blur-Android-source.tar.gz
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add -A
-            git commit -m "Expand Blur Android source tree"
-            git push
-            echo "expanded=true" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          if [[ -d app && -d tools ]]; then
+            echo "Source tree already present."
           else
-            echo "expanded=false" >> "$GITHUB_OUTPUT"
+            test -d source-parts
+            cat source-parts/part-*.txt | tr -d '\r\n' | base64 --decode > Blur-Android-source.tar.gz
+            printf '%s  %s\n' '7c7849984d38b66bdc11c39813f3323c27f642427d8c20f86fc67c5c606501b5' 'Blur-Android-source.tar.gz' | sha256sum --check -
+            gzip --test Blur-Android-source.tar.gz
+            tar -xzf Blur-Android-source.tar.gz --strip-components=1
+            rm -rf source-parts Blur-Android-source.tar.gz
           fi
+
       - name: Set up JDK
-        if: steps.expand.outputs.expanded != 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
       - name: Set up Android SDK
-        if: steps.expand.outputs.expanded != 'true'
         uses: android-actions/setup-android@v3
-      - name: Install NDK and CMake
-        if: steps.expand.outputs.expanded != 'true'
+
+      - name: Install Android NDK and CMake
         run: sdkmanager "ndk;27.2.12479018" "cmake;3.22.1" "platforms;android-35" "build-tools;35.0.0"
+
       - name: Set up Gradle
-        if: steps.expand.outputs.expanded != 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Install build dependencies
-        if: steps.expand.outputs.expanded != 'true'
+
+      - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y ninja-build autoconf automake libtool pkg-config yasm nasm python3-pil
-      - name: Bootstrap vcpkg
-        if: steps.expand.outputs.expanded != 'true'
+
+      - name: Set up vcpkg
+        shell: bash
         run: |
           git clone https://github.com/microsoft/vcpkg.git "$RUNNER_TEMP/vcpkg"
           "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
           echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
-      - name: Enable SDL3 shared library
-        if: steps.expand.outputs.expanded != 'true'
+
+      - name: Build SDL3 shared library for SDLActivity
         run: bash tools/enable_sdl3_shared.sh "$RUNNER_TEMP/vcpkg/ports/sdl3/portfile.cmake"
-      - name: Prepare upstream source
-        if: steps.expand.outputs.expanded != 'true'
+
+      - name: Prepare upstream Blur source for Android
         run: python3 tools/prepare_upstream.py
-      - name: Build FFmpeg for Android
-        if: steps.expand.outputs.expanded != 'true'
+
+      - name: Build Android FFmpeg and FFprobe
         run: bash tools/build_ffmpeg_android.sh
-      - name: Generate launcher icon
-        if: steps.expand.outputs.expanded != 'true'
+
+      - name: Generate launcher icon from upstream Blur logo
         run: python3 tools/create_icons.py
+
       - name: Assemble release APK
-        if: steps.expand.outputs.expanded != 'true'
         run: gradle --no-daemon :app:assembleRelease
+
       - name: Upload APK artifact
-        if: steps.expand.outputs.expanded != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: Blur-Android-arm64-v8a
