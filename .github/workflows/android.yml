@@ -92,6 +92,22 @@ jobs:
       - name: Prepare upstream Blur source for Android
         run: python3 tools/prepare_upstream.py
 
+      - name: Select Boost.Process v1 API in upstream utilities
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("upstream/src/common/utils.cpp")
+          source = path.read_text(encoding="utf-8")
+          if "#include <boost/process/v1.hpp>" not in source:
+              source = source.replace('#include "common/config_app.h"', '#include "common/config_app.h"\\n#include <boost/process/v1.hpp>', 1)
+          source = source.replace("namespace bp = boost::process;", "namespace bp = boost::process::v1;")
+          if "namespace bp = boost::process;" in source:
+              raise SystemExit("Unpatched Boost.Process namespace remains in utils.cpp")
+          path.write_text(source, encoding="utf-8")
+          print("Patched upstream utils.cpp to use Boost.Process v1")
+          PY
+
       - name: Build Android FFmpeg and FFprobe
         run: bash tools/build_ffmpeg_android.sh
 
